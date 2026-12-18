@@ -111,6 +111,7 @@ main{flex:1;overflow-y:auto}
 .btn.block{width:100%}
 .chip{min-height:32px;padding:0 12px;border-radius:99px;font-size:13px;font-weight:600;display:inline-flex;align-items:center;white-space:nowrap}
 .chip.paid{background:var(--accent-soft);color:var(--accent)}
+.chip.part{background:var(--accent-soft);color:var(--warn)}
 .chip.unpaid{background:var(--warn-soft);color:var(--warn)}
 .hero{display:flex;flex-direction:column;gap:6px}
 .hero .lab{font-size:13px;font-weight:600;color:var(--muted);letter-spacing:.06em;text-transform:uppercase}
@@ -277,6 +278,22 @@ var TR_ROWS=[
 ['Bekleyen','Pending','Offen','Pendiente'],
 ['Toplam alacak','Total receivable','Forderungen gesamt','Total por cobrar'],
 ['yapılmış ders ödeme bekliyor','completed lessons awaiting payment','erledigte Stunden warten auf Zahlung','clases dadas pendientes de pago'],
+['Kısmen','Partial','Teilweise','Parcial'],
+['Ödemeleri düzenle','Edit payments','Zahlungen bearbeiten','Editar pagos'],
+['Ödemeyi ekle','Add payment','Zahlung hinzufügen','Añadir pago'],
+['Ödemeyi sil','Delete payment','Zahlung löschen','Eliminar pago'],
+['Ödeme eklendi','Payment added','Zahlung hinzugefügt','Pago añadido'],
+['Ödeme silindi','Payment deleted','Zahlung gelöscht','Pago eliminado'],
+['Geçerli bir tutar yaz','Enter a valid amount','Gib einen gültigen Betrag ein','Escribe un importe válido'],
+['Henüz ödeme alınmadı.','No payment received yet.','Noch keine Zahlung erhalten.','Aún no se ha recibido ningún pago.'],
+['Alınan tutar (₺)','Amount received (₺)','Erhaltener Betrag (₺)','Importe cobrado (₺)'],
+['Ödeme tarihi','Payment date','Zahlungsdatum','Fecha de pago'],
+['kısmi ödeme','partial payment','Teilzahlung','pago parcial'],
+['Alınan','Received','Erhalten','Cobrado'],
+['Kalan','Remaining','Offen','Pendiente'],
+['kalan','remaining','offen','pendiente'],
+['Ücret','Fee','Preis','Precio'],
+['Ödeme','Payment','Zahlung','Pago'],
 ['Hepsi ödendi','All paid','Alle bezahlt','Todo pagado'],
 ['Hepsi ödendi olarak işaretlendi','Everything marked as paid','Alles als bezahlt markiert','Todo marcado como pagado'],
 ['Ödeme tarihi (ödeme alındıysa)','Payment date (if paid)','Zahlungsdatum (falls bezahlt)','Fecha de pago (si está pagada)'],
@@ -409,7 +426,7 @@ var TR_ROWS=[
 ['Yorum yok. Eklemek için dokun.','No comment. Tap to add one.','Kein Kommentar. Zum Hinzufügen tippen.','Sin comentario. Toca para añadir uno.'],
 ['Yorum','Comment','Kommentar','Comentario'],
 ['Ders kaydı olunca burada her öğrencinin işlenen konuları görünür.','Once lessons are recorded, each student’s covered topics show up here.','Sobald Stunden erfasst sind, erscheinen hier die behandelten Themen jedes Schülers.','Cuando haya clases registradas, aquí verás los temas tratados de cada alumno.'],
-['Ders tarihi;Öğrenci;Durum;Konu;Yorum;Ücret;Ödendi;Ödeme tarihi','Lesson date;Student;Status;Topic;Comment;Fee;Paid;Payment date','Unterrichtsdatum;Schüler;Status;Thema;Kommentar;Preis;Bezahlt;Zahlungsdatum','Fecha de clase;Alumno;Estado;Tema;Comentario;Precio;Pagada;Fecha de pago'],
+['Ders tarihi;Öğrenci;Durum;Konu;Yorum;Ücret;Alınan;Ödendi;Ödeme tarihi','Lesson date;Student;Status;Topic;Comment;Fee;Received;Paid;Payment date','Unterrichtsdatum;Schüler;Status;Thema;Kommentar;Preis;Erhalten;Bezahlt;Zahlungsdatum','Fecha de clase;Alumno;Estado;Tema;Comentario;Precio;Cobrado;Pagada;Fecha de pago'],
 ['Durum','Status','Status','Estado'],
 ['Evet','Yes','Ja','Sí'],
 ['Hayır','No','Nein','No'],
@@ -576,7 +593,7 @@ function seed(){
     S('s13','Minecraft Ortaokul Grup 2',6,'14:00–15:20',1000,'Grup',1,false)
   ];
   var lessons=[];
-  var L=function(sid,date,topic,fee,note){lessons.push({id:uid(),sid:sid,date:date,topic:topic,note:note||'',fee:fee,status:'done',paid:false})};
+  var L=function(sid,date,topic,fee,note){lessons.push({id:uid(),sid:sid,date:date,topic:topic,note:note||'',fee:fee,status:'done',paid:false,pays:[]})};
   L('s1','2026-10-16','esp32 araba',550);L('s1','2026-10-24','araba çizim geliştirme',550);L('s1','2026-10-31','araba ultrasonic',550);
   L('s1','2026-11-06','araba ultrasonic',550,'Mesafe okuma tamam. Motor sürücüde takıldı, bağlantı şemasına tekrar bakacağız.');
   L('s2','2026-09-10','Arduino',550);L('s2','2026-09-24','esp32',500);L('s2','2026-10-01','esp32',500);L('s2','2026-10-09','esp32',500);L('s2','2026-10-16','esp32',500);
@@ -591,7 +608,7 @@ function seed(){
     var s=students.find(function(x){return x.id===id});
     genDates(t,s.day,1,6).forEach(function(d){
       if(lessons.some(function(l){return l.sid===id&&l.date===d}))return;
-      lessons.push({id:uid(),sid:id,date:d,topic:'',note:'',fee:s.fee,status:'planned',paid:false});
+      lessons.push({id:uid(),sid:id,date:d,topic:'',note:'',fee:s.fee,status:'planned',paid:false,pays:[]});
     });
   });
   return {students:students,lessons:lessons,theme:'tablo',v:3};
@@ -619,11 +636,18 @@ function ensureOpen(){
     var mine=state.lessons.filter(function(x){return x.sid===s.id}).map(function(x){return x.date}).sort();
     var last=mine.length?mine[mine.length-1]:'';
     var d=last>=today?addDays(last,7*s.interval):nextOnOrAfter(today,s.day),g=0;
-    while(d<=hz&&g++<60){state.lessons.push({id:uid(),sid:s.id,date:d,topic:'',note:'',fee:s.fee,status:'planned',paid:false});d=addDays(d,7*s.interval);added=true}
+    while(d<=hz&&g++<60){state.lessons.push({id:uid(),sid:s.id,date:d,topic:'',note:'',fee:s.fee,status:'planned',paid:false,pays:[]});d=addDays(d,7*s.interval);added=true}
   });
   return added;
 }
 function afterLoad(){if(ensureOpen())persist()}
+function paidSum(l){return (l.pays||[]).reduce(function(t,p){return t+(+p.a||0)},0)}
+function dueOf(l){return Math.max(0,(+l.fee||0)-paidSum(l))}
+function syncPaid(l){
+  var n=(l.pays||[]).length;
+  l.paid=l.fee>0?paidSum(l)>=l.fee:(n>0||!!l.paid);
+  l.paidAt=n?l.pays.map(function(p){return p.d}).sort().slice(-1)[0]:'';
+}
 function normalize(d){
   var ss=(Array.isArray(d.students)?d.students:[]).map(function(s){
     splitTime(s);s.open=!!s.open;
@@ -636,8 +660,8 @@ function normalize(d){
     if(!l.status)l.status='done';
     if(l.note==null)l.note='';
     if(l.topic==null)l.topic='';
-    if(l.paid&&!l.paidAt)l.paidAt=l.date;
-    if(l.paidAt==null)l.paidAt='';
+    if(!Array.isArray(l.pays))l.pays=l.paid?[{d:l.paidAt||l.date,a:+l.fee||0}]:[];
+    syncPaid(l);
     return l;
   });
   return {students:ss,lessons:ls,theme:d.theme||'tablo',v:3};
@@ -777,7 +801,7 @@ var doneOf=function(a){return a.filter(isDone)};
 var inMonth=function(key){return state.lessons.filter(function(l){return l.date.slice(0,7)===key})};
 var byDateDesc=function(a,b){return a.date<b.date?1:a.date>b.date?-1:0};
 var income=function(a){return sum(doneOf(a))};
-var unpaidOf=function(a){return doneOf(a).filter(function(l){return !l.paid})};
+var unpaidOf=function(a){return doneOf(a).filter(function(l){return !l.paid}).map(function(l){return Object.assign({},l,{fee:dueOf(l),got:paidSum(l),full:l.fee})})};
 var catOf=function(l){var s=stById(l.sid);return s?s.cat:'Ekstra'};
 var clsOf=function(l){return CATCLS[catOf(l)]||'c4'};
 var nameOf=function(l){var s=stById(l.sid);return s?s.name:'Silinmiş kayıt'};
@@ -887,7 +911,7 @@ function seg(l){
   var b=function(act,v,label,on){return '<button class="'+(on?'on '+v:'')+'" data-act="'+act+'" data-id="'+l.id+'" data-v="'+v+'" aria-pressed="'+(!!on)+'">'+label+'</button>'};
   return '<div class="segc" role="group" aria-label="Ders durumu">'+b('status','planned','Planlı',l.status==='planned')+b('status','done','Yaptım',l.status==='done')+b('postpone','postponed','Ertele',false)+b('status','missed','İptal',l.status==='missed')+'</div>';
 }
-function chipPaid(l){return '<button class="chip '+(l.paid?'paid':'unpaid')+'" data-act="togglePaid" data-id="'+l.id+'" aria-label="Ödeme durumunu değiştir">'+(l.paid?'Ödendi':'Bekliyor')+'</button>'}
+function chipPaid(l){var r=lById(l.id)||l,got=paidSum(r),part=!r.paid&&got>0;return '<button class="chip '+(r.paid?'paid':part?'part':'unpaid')+'" data-act="payOpen" data-id="'+l.id+'" aria-label="Ödeme durumunu değiştir">'+(r.paid?'Ödendi':part?'Kısmen':'Bekliyor')+'</button>'}
 function dayPanel(){
   var ls=lessonsOn(ui.sel);
   var html='<section class="stack"><h2>'+longDate(ui.sel)+'</h2>';
@@ -976,8 +1000,9 @@ function viewChart(){
 }
 
 /* ---------- Ödemeler (tahsil edilenler) ---------- */
-function paidIn(key){return state.lessons.filter(function(l){return l.paid&&l.paidAt&&l.paidAt.slice(0,7)===key})}
-function paidYear(year){return state.lessons.filter(function(l){return l.paid&&l.paidAt&&l.paidAt.slice(0,4)===year})}
+function payEntries(){var o=[];state.lessons.forEach(function(l){(l.pays||[]).forEach(function(p){if(p.d)o.push({id:l.id,sid:l.sid,date:l.date,topic:l.topic,note:l.note,status:l.status,fee:+p.a||0,full:l.fee,paidAt:p.d,part:(+p.a||0)<l.fee})})});return o}
+function paidIn(key){return payEntries().filter(function(e){return e.paidAt.slice(0,7)===key})}
+function paidYear(year){return payEntries().filter(function(e){return e.paidAt.slice(0,4)===year})}
 function chartPay(year,sel){
   var keys=[];for(var i=1;i<=12;i++)keys.push(year+'-'+pad(i));
   var vs=keys.map(function(k){return sum(paidIn(k))});
@@ -1017,7 +1042,7 @@ function viewPay(){
     }).join('')+'</section>'+
     '<section class="stack"><h2>'+monthLabel(key)+' ödemeleri · '+money(sum(ml))+'</h2>'+(ml.length?ml.map(function(l){
       var d=parse(l.paidAt);
-      return '<button class="lrow" data-act="editLesson" data-id="'+l.id+'"><div class="date num">'+d.getDate()+'<small>'+MONTHS[d.getMonth()].slice(0,3)+'</small></div><div class="grow"><div class="t1">'+esc(nameOf(l))+'</div><div class="t2">'+esc(trDate(l.date)+' dersi'+(l.topic?' · '+l.topic:''))+'</div></div><div class="amt num">'+money(l.fee)+'</div><span class="chip edit">✎ Düzenle</span></button>';
+      return '<button class="lrow" data-act="editLesson" data-id="'+l.id+'"><div class="date num">'+d.getDate()+'<small>'+MONTHS[d.getMonth()].slice(0,3)+'</small></div><div class="grow"><div class="t1">'+esc(nameOf(l))+'</div><div class="t2">'+esc(trDate(l.date)+' dersi'+(l.topic?' · '+l.topic:'')+(l.part?' · kısmi ödeme':''))+'</div></div><div class="amt num">'+money(l.fee)+'</div><span class="chip edit">✎ Düzenle</span></button>';
     }).join(''):'<p class="empty">Bu ay alınan ödeme yok.</p>')+'</section>'+
     '<section class="stack"><h2>'+year+' öğrenciye göre</h2>'+(ids.length?'<div class="card">'+ids.map(function(id){var s=stById(id),t=sum(by[id]);
       return '<div class="bar '+(s?CATCLS[s.cat]:'c4')+'"><div class="row"><button class="t1 link" data-act="editStudent" data-id="'+id+'">'+esc(s?s.name:'Silinmiş kayıt')+' ✎</button><span class="amt num">'+money(t)+'</span></div><div class="track"><i style="width:'+Math.round(t/smx*100)+'%"></i></div><span class="t2">'+by[id].length+' ödeme</span></div>'}).join('')+'</div>':'<p class="empty">Bu yıl alınan ödeme yok.</p>')+'</section>'+
@@ -1056,7 +1081,7 @@ function viewMoney(){
   html+=ids.map(function(id){
     var s=stById(id),g=groups[id].sort(byDateDesc);
     return '<section class="card"><div class="row"><div class="grow"><div class="t1">'+esc(s?s.name:'Silinmiş kayıt')+'</div><div class="t2 num">'+g.length+' ders</div></div><button class="chip edit" data-act="editStudent" data-id="'+id+'">✎ Düzenle</button><div class="amt num">'+money(sum(g))+'</div></div>'+
-      '<div class="stack" style="gap:6px">'+g.map(function(l){var d=parse(l.date);return '<div class="row"><button class="grow t2" style="text-align:left" data-act="editLesson" data-id="'+l.id+'">'+'✎ '+d.getDate()+' '+MONTHS[d.getMonth()].slice(0,3)+' · '+esc(l.topic||'Konu girilmedi')+'</button><span class="amt num t2">'+money(l.fee)+'</span>'+chipPaid(l)+'</div>'}).join('')+'</div>'+
+      '<div class="stack" style="gap:6px">'+g.map(function(l){var d=parse(l.date);return '<div class="row"><button class="grow t2" style="text-align:left" data-act="editLesson" data-id="'+l.id+'">'+'✎ '+d.getDate()+' '+MONTHS[d.getMonth()].slice(0,3)+' · '+esc(l.topic||'Konu girilmedi')+(l.got?' · '+money(l.got)+' alındı':'')+'</button><span class="amt num t2">'+money(l.fee)+'</span>'+chipPaid(l)+'</div>'}).join('')+'</div>'+
       '<button class="btn primary block sm" data-act="payAll" data-id="'+id+'">Hepsi ödendi</button></section>';
   }).join('');
   return html;
@@ -1077,11 +1102,21 @@ function sheetLesson(sh){
     '<div class="two"><div class="field"><label for="f_time">Başlangıç saati</label>'+tinput('f_time',l?l.time:'')+'</div><div class="field"><label for="f_end">Bitiş saati</label>'+tinput('f_end',l?l.end:'')+'</div></div><span class="t2">Boş bırakırsan kayıttaki saat kullanılır.</span>'+
     '<div class="field"><label for="f_topic">İşlenen konu</label><input type="text" id="f_topic" list="topics" autocomplete="off" placeholder="örn. ultrasonik sensör" value="'+esc(l?l.topic:'')+'"></div>'+
     '<div class="field"><label for="f_note">Yorum</label><textarea id="f_note" placeholder="Ne işlendi, nerede takıldı, bir sonraki derse not">'+esc(l?l.note:'')+'</textarea></div>'+
-    '<div class="two"><div class="field"><label for="f_fee">Ücret (₺)</label><input type="number" inputmode="numeric" id="f_fee" min="0" value="'+(l?l.fee:s.fee)+'"></div>'+
-    '<label class="sw" for="f_paid" style="align-self:end"><input type="checkbox" id="f_paid"'+(l&&l.paid?' checked':'')+'>Ödeme alındı</label></div>'+
-    '<div class="field"><label for="f_paidAt">Ödeme tarihi (ödeme alındıysa)</label><input type="date" id="f_paidAt" value="'+(l&&l.paid?(l.paidAt||''):'')+'"></div>'+
+    '<div class="field"><label for="f_fee">Ücret (₺)</label><input type="number" inputmode="numeric" id="f_fee" min="0" value="'+(l?l.fee:s.fee)+'"></div>'+
+    (l?'<div class="row"><span class="grow t2 num">'+money(paidSum(l))+' alındı · '+money(dueOf(l))+' kalan</span><button type="button" class="chip edit" data-act="payOpen" data-id="'+l.id+'">Ödemeleri düzenle</button></div>':'')+
     '<div class="actions"><button class="btn ghost" data-act="closeSheet">Vazgeç</button><button class="btn primary" data-act="saveLesson">Kaydet</button></div>'+
     (isNew?'':'<button class="btn danger block" data-act="deleteLesson">Dersi sil</button>');
+}
+function sheetPay(sh){
+  var l=lById(sh.id);if(!l)return '';
+  var got=paidSum(l),due=dueOf(l);
+  var list=(l.pays||[]).map(function(p,i){return {p:p,i:i}}).sort(function(a,b){return a.p.d<b.p.d?-1:1});
+  return '<h1>Ödeme</h1><p class="t2" style="margin:0">'+esc(nameOf(l)+' · '+trDate(l.date)+(l.topic?' · '+l.topic:''))+'</p>'+
+    '<div class="stats3 num"><div class="stat"><div class="t2">Ücret</div><div class="amt">'+money(l.fee)+'</div></div><div class="stat"><div class="t2">Alınan</div><div class="amt">'+money(got)+'</div></div><div class="stat"><div class="t2">Kalan</div><div class="amt">'+money(due)+'</div></div></div>'+
+    (list.length?'<div class="stack" style="gap:6px">'+list.map(function(x){return '<div class="row"><span class="grow num">'+trDate(x.p.d)+'</span><span class="amt num">'+money(x.p.a)+'</span><button class="chip edit" data-act="payDel" data-v="'+x.i+'" aria-label="Ödemeyi sil">✕</button></div>'}).join('')+'</div>':'<p class="t2" style="margin:0">Henüz ödeme alınmadı.</p>')+
+    (due>0?'<div class="two"><div class="field"><label for="p_amt">Alınan tutar (₺)</label><input type="number" inputmode="numeric" id="p_amt" min="1" value="'+due+'"></div><div class="field"><label for="p_pdate">Ödeme tarihi</label><input type="date" id="p_pdate" value="'+ds(new Date())+'"></div></div>'+
+      '<button class="btn primary block" data-act="payAdd">Ödemeyi ekle</button>':'<p class="t2" style="margin:0"><b>Hepsi ödendi</b></p>')+
+    '<div class="actions"><button class="btn ghost" data-act="closeSheet">Kapat</button></div>';
 }
 function sheetStudent(sh){
   var s=stById(sh.id);if(!s)return '';
@@ -1101,8 +1136,10 @@ function sheetStudent(sh){
 function csvText(key,scope){
   var q=function(v){v=String(v);return /[;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
   var list=scope==='pay'?paidYear(key.slice(0,4)).sort(function(a,b){return a.paidAt<b.paidAt?-1:1}):inMonth(key).sort(function(a,b){return a.date<b.date?-1:1});
-  var rows=list.map(function(l){return [trDate(l.date),nameOf(l),STAT[l.status],l.topic,l.note,l.fee,l.paid?'Evet':'Hayır',l.paid&&l.paidAt?trDate(l.paidAt):''].map(q).join(';')});
-  return ['Ders tarihi;Öğrenci;Durum;Konu;Yorum;Ücret;Ödendi;Ödeme tarihi'].concat(rows).join('\n');
+  var rows=list.map(function(l){
+    if(scope==='pay')return [trDate(l.date),nameOf(l),STAT[l.status],l.topic,l.note,l.full,l.fee,l.part?'Kısmen':'Evet',trDate(l.paidAt)].map(q).join(';');
+    var got=paidSum(l);return [trDate(l.date),nameOf(l),STAT[l.status],l.topic,l.note,l.fee,got,l.paid?'Evet':got>0?'Kısmen':'Hayır',l.paid&&l.paidAt?trDate(l.paidAt):''].map(q).join(';')});
+  return ['Ders tarihi;Öğrenci;Durum;Konu;Yorum;Ücret;Alınan;Ödendi;Ödeme tarihi'].concat(rows).join('\n');
 }
 function sheetPostpone(sh){
   var l=lById(sh.id);if(!l)return '';
@@ -1141,7 +1178,7 @@ function sheetCsv(sh){
 function renderSheet(){
   var root=document.getElementById('sheetRoot'),sh=ui.sheet;
   if(!sh){root.innerHTML='';return}
-  var inner=sh.type==='setup'?sheetSetup():sh.type==='when'?sheetWhen(sh):sh.type==='lesson'?sheetLesson(sh):sh.type==='postpone'?sheetPostpone(sh):sh.type==='student'?sheetStudent(sh):sheetCsv(sh);
+  var inner=sh.type==='setup'?sheetSetup():sh.type==='when'?sheetWhen(sh):sh.type==='lesson'?sheetLesson(sh):sh.type==='pay'?sheetPay(sh):sh.type==='postpone'?sheetPostpone(sh):sh.type==='student'?sheetStudent(sh):sheetCsv(sh);
   root.innerHTML='<div class="scrim" data-act="scrim"><div class="sheet" role="dialog" aria-modal="true">'+inner+'</div></div>';
   if(sh.focus){var f=val(sh.focus);if(f)setTimeout(function(){try{f.focus()}catch(e){}},60)}
 }
@@ -1218,8 +1255,16 @@ document.addEventListener('click',function(e){
       l.postponedFrom=l.postponedFrom||l.date;l.date=nd;l.time=nt;l.end=ne;l.status='planned';
       ui.sel=nd;ui.cal=nd.slice(0,7);ui.sheet=null;persist();render();
       toast('Ders '+longDate(nd)+(nt?' '+nfull:'')+' için ertelendi');break;}
-    case 'togglePaid':l=lById(id);if(l){l.paid=!l.paid;l.paidAt=l.paid?ds(new Date()):'';persist();render()}break;
-    case 'payAll':state.lessons.forEach(function(x){if(x.sid===id&&isDone(x)&&!x.paid){x.paid=true;x.paidAt=ds(new Date())}});persist();render();toast('Hepsi ödendi olarak işaretlendi');break;
+    case 'payOpen':if(lById(id)){ui.sheet={type:'pay',id:id};renderSheet()}break;
+    case 'payAdd':{
+      l=lById(ui.sheet.id);if(!l)break;
+      var pa=parseInt(val('p_amt').value,10),pd=val('p_pdate').value||ds(new Date());
+      if(isNaN(pa)||pa<1){toast('Geçerli bir tutar yaz');break}
+      pa=Math.min(pa,dueOf(l));l.pays.push({d:pd,a:pa});syncPaid(l);
+      persist();render();renderSheet();toast('Ödeme eklendi');break;}
+    case 'payDel':
+      l=lById(ui.sheet.id);if(l){l.pays.splice(parseInt(v,10),1);syncPaid(l);persist();render();renderSheet();toast('Ödeme silindi')}break;
+    case 'payAll':state.lessons.forEach(function(x){if(x.sid===id&&isDone(x)&&!x.paid){x.pays.push({d:ds(new Date()),a:dueOf(x)});syncPaid(x)}});persist();render();toast('Hepsi ödendi olarak işaretlendi');break;
     case 'addLesson':ui.sheet={type:'lesson',date:v||ds(new Date())};renderSheet();break;
     case 'editLesson':ui.sheet={type:'lesson',id:id};renderSheet();break;
     case 'editStudent':if(!stById(id)){toast('Bu kayıt silinmiş');break}ui.sheet={type:'student',id:id};renderSheet();break;
@@ -1228,7 +1273,7 @@ document.addEventListener('click',function(e){
       var mine=state.lessons.filter(function(x){return x.sid===id}).map(function(x){return x.date}).sort();
       var last=mine.length?mine[mine.length-1]:ds(new Date());
       var iv=s.interval===2?2:1,n=parseInt(v,10)||4;
-      genDates(addDays(last,7*iv),s.day,iv,n).forEach(function(d){state.lessons.push({id:uid(),sid:id,date:d,topic:'',note:'',fee:s.fee,status:'planned',paid:false})});
+      genDates(addDays(last,7*iv),s.day,iv,n).forEach(function(d){state.lessons.push({id:uid(),sid:id,date:d,topic:'',note:'',fee:s.fee,status:'planned',paid:false,pays:[]})});
       persist();render();toast(n+' ders daha takvime eklendi');break;}
     case 'saveReg':{
       var name=val('g_name').value.trim(),fee=parseInt(val('g_fee').value,10);
@@ -1241,7 +1286,7 @@ document.addEventListener('click',function(e){
       var dates=genDates(val('g_start').value||ds(new Date()),day,rep===0?1:rep,open?60:count);
       if(open){var hz=addDays(ds(new Date()),84),inh=dates.filter(function(d){return d<=hz});dates=inh.length?inh:[dates[0]];count=dates.length}
       state.students.push(st);
-      dates.forEach(function(d){state.lessons.push({id:uid(),sid:st.id,date:d,topic:'',note:'',fee:fee,status:'planned',paid:false})});
+      dates.forEach(function(d){state.lessons.push({id:uid(),sid:st.id,date:d,topic:'',note:'',fee:fee,status:'planned',paid:false,pays:[]})});
       ui.cal=dates[0].slice(0,7);ui.sel=dates[0];
       persist();goTab('cal');toast(open?name+': sınırsız, ilk '+count+' ders takvime eklendi':name+': '+count+' ders takvime eklendi');break;}
     case 'saveStudent':{
@@ -1262,11 +1307,10 @@ document.addEventListener('click',function(e){
       var sid=val('f_sid').value,date=val('f_date').value,lf=parseInt(val('f_fee').value,10);
       if(!sid||!date){toast('Öğrenci ve tarih gerekli');break}
       if(isNaN(lf)||lf<0){toast('Ücreti rakamla yaz');break}
-      var data={sid:sid,date:date,status:val('f_status').value,topic:val('f_topic').value.trim(),note:val('f_note').value.trim(),fee:lf,time:val('f_time').value,end:val('f_end').value,paid:val('f_paid').checked,paidAt:''};
+      var data={sid:sid,date:date,status:val('f_status').value,topic:val('f_topic').value.trim(),note:val('f_note').value.trim(),fee:lf,time:val('f_time').value,end:val('f_end').value};
       var oldL=ui.sheet.id?lById(ui.sheet.id):null;
-      if(data.paid)data.paidAt=val('f_paidAt').value||(oldL&&oldL.paid&&oldL.paidAt)||ds(new Date());
       if(oldL&&oldL.date!==date&&data.status==='planned')data.postponedFrom=oldL.postponedFrom||oldL.date;
-      if(ui.sheet.id){Object.assign(lById(ui.sheet.id),data)}else{data.id=uid();state.lessons.push(data)}
+      if(ui.sheet.id){Object.assign(lById(ui.sheet.id),data);syncPaid(lById(ui.sheet.id))}else{data.id=uid();data.pays=[];data.paid=false;data.paidAt='';state.lessons.push(data)}
       ui.sel=date;ui.cal=date.slice(0,7);
       ui.sheet=null;persist();render();toast('Ders kaydedildi');break;}
     case 'deleteLesson':
