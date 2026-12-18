@@ -278,6 +278,12 @@ var TR_ROWS=[
 ['Bekleyen','Pending','Offen','Pendiente'],
 ['Toplam alacak','Total receivable','Forderungen gesamt','Total por cobrar'],
 ['yapılmış ders ödeme bekliyor','completed lessons awaiting payment','erledigte Stunden warten auf Zahlung','clases dadas pendientes de pago'],
+['Kısmen alındı','Partly received','Teilweise erhalten','Cobro parcial'],
+['Tutar en eski dersten başlayarak dağıtılır.','The amount is applied starting from the oldest lesson.','Der Betrag wird ab der ältesten Stunde verteilt.','El importe se aplica empezando por la clase más antigua.'],
+['toplam alacak','total receivable','Forderungen gesamt','total por cobrar'],
+['ders tamamen kapanır','lessons fully settled','Stunden vollständig beglichen','clases saldadas por completo'],
+['1 ders kısmen kapanır','1 lesson partly settled','1 Stunde teilweise beglichen','1 clase saldada parcialmente'],
+['Tutar yaz','Enter an amount','Betrag eingeben','Escribe un importe'],
 ['Kısmen','Partial','Teilweise','Parcial'],
 ['Ödemeleri düzenle','Edit payments','Zahlungen bearbeiten','Editar pagos'],
 ['Ödemeyi ekle','Add payment','Zahlung hinzufügen','Añadir pago'],
@@ -1082,7 +1088,7 @@ function viewMoney(){
     var s=stById(id),g=groups[id].sort(byDateDesc);
     return '<section class="card"><div class="row"><div class="grow"><div class="t1">'+esc(s?s.name:'Silinmiş kayıt')+'</div><div class="t2 num">'+g.length+' ders</div></div><button class="chip edit" data-act="editStudent" data-id="'+id+'">✎ Düzenle</button><div class="amt num">'+money(sum(g))+'</div></div>'+
       '<div class="stack" style="gap:6px">'+g.map(function(l){var d=parse(l.date);return '<div class="row"><button class="grow t2" style="text-align:left" data-act="editLesson" data-id="'+l.id+'">'+'✎ '+d.getDate()+' '+MONTHS[d.getMonth()].slice(0,3)+' · '+esc(l.topic||'Konu girilmedi')+(l.got?' · '+money(l.got)+' alındı':'')+'</button><span class="amt num t2">'+money(l.fee)+'</span>'+chipPaid(l)+'</div>'}).join('')+'</div>'+
-      '<button class="btn primary block sm" data-act="payAll" data-id="'+id+'">Hepsi ödendi</button></section>';
+      '<div class="actions"><button class="btn ghost sm" data-act="payPartOpen" data-id="'+id+'">Kısmen alındı</button><button class="btn primary sm" data-act="payAll" data-id="'+id+'">Hepsi ödendi</button></div></section>';
   }).join('');
   return html;
 }
@@ -1117,6 +1123,20 @@ function sheetPay(sh){
     (due>0?'<div class="two"><div class="field"><label for="p_amt">Alınan tutar (₺)</label><input type="number" inputmode="numeric" id="p_amt" min="1" value="'+due+'"></div><div class="field"><label for="p_pdate">Ödeme tarihi</label><input type="date" id="p_pdate" value="'+ds(new Date())+'"></div></div>'+
       '<button class="btn primary block" data-act="payAdd">Ödemeyi ekle</button>':'<p class="t2" style="margin:0"><b>Hepsi ödendi</b></p>')+
     '<div class="actions"><button class="btn ghost" data-act="closeSheet">Kapat</button></div>';
+}
+function ppList(sid){return state.lessons.filter(function(x){return x.sid===sid&&isDone(x)&&!x.paid}).sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:0})}
+function ppPreview(sid,amt){
+  var rem=amt,full=0,part=0;
+  ppList(sid).forEach(function(l){if(rem<=0)return;var d=dueOf(l);if(rem>=d){full++;rem-=d}else{part++;rem=0}});
+  return (full?full+' ders tamamen kapanır':'')+(full&&part?', ':'')+(part?'1 ders kısmen kapanır':'')||'Tutar yaz';
+}
+function sheetPayPart(sh){
+  var s=stById(sh.id),tot=ppList(sh.id).reduce(function(t,l){return t+dueOf(l)},0);
+  return '<h1>Kısmen alındı</h1><p class="t2" style="margin:0">'+esc(s?s.name:'Silinmiş kayıt')+' · toplam alacak '+money(tot)+'. Tutar en eski dersten başlayarak dağıtılır.</p>'+
+    '<div class="two"><div class="field"><label for="pp_amt">Alınan tutar (₺)</label><input type="number" inputmode="numeric" id="pp_amt" min="1" max="'+tot+'" value=""></div>'+
+    '<div class="field"><label for="pp_date">Ödeme tarihi</label><input type="date" id="pp_date" value="'+ds(new Date())+'"></div></div>'+
+    '<div class="preview" id="ppPrev">Tutar yaz</div>'+
+    '<div class="actions"><button class="btn ghost" data-act="closeSheet">Vazgeç</button><button class="btn primary" data-act="payPartSave">Kaydet</button></div>';
 }
 function sheetStudent(sh){
   var s=stById(sh.id);if(!s)return '';
@@ -1178,7 +1198,7 @@ function sheetCsv(sh){
 function renderSheet(){
   var root=document.getElementById('sheetRoot'),sh=ui.sheet;
   if(!sh){root.innerHTML='';return}
-  var inner=sh.type==='setup'?sheetSetup():sh.type==='when'?sheetWhen(sh):sh.type==='lesson'?sheetLesson(sh):sh.type==='pay'?sheetPay(sh):sh.type==='postpone'?sheetPostpone(sh):sh.type==='student'?sheetStudent(sh):sheetCsv(sh);
+  var inner=sh.type==='setup'?sheetSetup():sh.type==='when'?sheetWhen(sh):sh.type==='lesson'?sheetLesson(sh):sh.type==='pay'?sheetPay(sh):sh.type==='payPart'?sheetPayPart(sh):sh.type==='postpone'?sheetPostpone(sh):sh.type==='student'?sheetStudent(sh):sheetCsv(sh);
   root.innerHTML='<div class="scrim" data-act="scrim"><div class="sheet" role="dialog" aria-modal="true">'+inner+'</div></div>';
   if(sh.focus){var f=val(sh.focus);if(f)setTimeout(function(){try{f.focus()}catch(e){}},60)}
 }
@@ -1255,6 +1275,13 @@ document.addEventListener('click',function(e){
       l.postponedFrom=l.postponedFrom||l.date;l.date=nd;l.time=nt;l.end=ne;l.status='planned';
       ui.sel=nd;ui.cal=nd.slice(0,7);ui.sheet=null;persist();render();
       toast('Ders '+longDate(nd)+(nt?' '+nfull:'')+' için ertelendi');break;}
+    case 'payPartOpen':ui.sheet={type:'payPart',id:id};renderSheet();break;
+    case 'payPartSave':{
+      var psid=ui.sheet.id,pam=parseInt(val('pp_amt').value,10),pdt=val('pp_date').value||ds(new Date());
+      if(isNaN(pam)||pam<1){toast('Geçerli bir tutar yaz');break}
+      var prem=pam;
+      ppList(psid).forEach(function(x){if(prem<=0)return;var t=Math.min(prem,dueOf(x));x.pays.push({d:pdt,a:t});syncPaid(x);prem-=t});
+      ui.sheet=null;persist();render();toast('Ödeme eklendi');break;}
     case 'payOpen':if(lById(id)){ui.sheet={type:'pay',id:id};renderSheet()}break;
     case 'payAdd':{
       l=lById(ui.sheet.id);if(!l)break;
@@ -1338,6 +1365,7 @@ document.addEventListener('change',function(e){
 });
 document.addEventListener('input',function(e){
   var t=e.target;if(t&&ui.tab==='reg'&&t.id&&t.id.indexOf('g_')===0)regPreview();
+  if(t&&t.id==='pp_amt'){var pe=val('ppPrev');if(pe)pe.textContent=ppPreview(ui.sheet.id,parseInt(t.value,10)||0)}
 });
 document.addEventListener('visibilitychange',function(){
   if(document.visibilityState!=='visible'||backend!=='supa'||sSaving||sPending||ui.sheet||Date.now()-lastLoad<30000)return;
