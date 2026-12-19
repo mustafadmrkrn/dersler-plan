@@ -296,6 +296,14 @@ var TR_ROWS=[
 ['Mevcut kayıtların yerine yükle','Replace current records','Aktuelle Daten ersetzen','Reemplazar registros actuales'],
 ['Bu dosya geçerli bir Hocaly yedeği değil','This file is not a valid Hocaly backup','Diese Datei ist kein gültiges Hocaly-Backup','Este archivo no es una copia válida de Hocaly'],
 ['Yüklersen şu anki kayıtların yerine geçer.','If you restore it, it replaces your current records.','Beim Laden werden deine aktuellen Daten ersetzt.','Al restaurar, reemplaza tus registros actuales.'],
+['Hatırlatıcı kapalı','Reminders off','Erinnerungen aus','Recordatorios desactivados'],
+['15 dk önce','15 min before','15 Min. vorher','15 min antes'],
+['30 dk önce','30 min before','30 Min. vorher','30 min antes'],
+['1 saat önce','1 hour before','1 Std. vorher','1 hora antes'],
+['15 dakika sonra','in 15 minutes','in 15 Minuten','en 15 minutos'],
+['30 dakika sonra','in 30 minutes','in 30 Minuten','en 30 minutos'],
+['1 saat sonra','in 1 hour','in 1 Stunde','en 1 hora'],
+['Ders hatırlatıcı','Lesson reminder','Unterrichtserinnerung','Recordatorio de clase'],
 ['Hesabı sil','Delete account','Konto löschen','Eliminar cuenta'],
 ['Hesabın ve bütün kayıtların (öğrenciler, dersler, ödemeler) kalıcı olarak silinir. Bu işlem geri alınamaz.','Your account and all your records (students, lessons, payments) will be permanently deleted. This cannot be undone.','Dein Konto und alle Daten (Schüler, Stunden, Zahlungen) werden endgültig gelöscht. Das kann nicht rückgängig gemacht werden.','Tu cuenta y todos tus registros (alumnos, clases, pagos) se eliminarán de forma permanente. No se puede deshacer.'],
 ['Şifren','Your password','Dein Passwort','Tu contraseña'],
@@ -698,7 +706,38 @@ function ensureOpen(){
   });
   return added;
 }
-function afterLoad(){if(ensureOpen())persist()}
+/* ---------- Ders hatırlatıcı (yalnızca iPhone/iPad uygulamasında, yerel bildirim) ---------- */
+function nativeLN(){var c=window.Capacitor;return (c&&c.isNativePlatform&&c.isNativePlatform()&&c.Plugins&&c.Plugins.LocalNotifications)||null}
+var remTimer=null;
+function syncReminders(){if(!nativeLN())return;clearTimeout(remTimer);remTimer=setTimeout(doReminders,1200)}
+async function doReminders(){
+  var LN=nativeLN();if(!LN)return;
+  try{
+    var pend=await LN.getPending();
+    if(pend&&pend.notifications&&pend.notifications.length)await LN.cancel({notifications:pend.notifications.map(function(n){return {id:n.id}})});
+    var mins=parseInt(prefs.rem,10)||0;if(!mins)return;
+    var perm=await LN.checkPermissions();
+    if(perm.display!=='granted'){perm=await LN.requestPermissions();if(perm.display!=='granted'){prefs.rem='0';savePrefs();renderSide();return}}
+    var now=Date.now(),list=[];
+    state.lessons.forEach(function(l){
+      if(l.status!=='planned')return;
+      var st=(ltime(l)||'').split('–')[0];if(!/^\d{1,2}:\d{2}$/.test(st))return;
+      var d=parse(l.date),hm=st.split(':');d.setHours(+hm[0],+hm[1],0,0);
+      var at=d.getTime()-mins*60000;if(at>now)list.push({at:at,l:l,st:st});
+    });
+    list.sort(function(a,b){return a.at-b.at});
+    var lab=trText(mins===60?'1 saat sonra':mins+' dakika sonra');
+    await LN.schedule({notifications:list.slice(0,60).map(function(x,i){
+      return {id:i+1,title:nameOf(x.l),body:x.st+' · '+lab,schedule:{at:new Date(x.at),allowWhileIdle:true}};
+    })});
+  }catch(e){}
+}
+function remSelect(){
+  if(!nativeLN())return '';
+  var o=[['0','Hatırlatıcı kapalı'],['15','15 dk önce'],['30','30 dk önce'],['60','1 saat önce']];
+  return '<select id="remSel" aria-label="Ders hatırlatıcı">'+o.map(function(x){return '<option value="'+x[0]+'"'+(String(prefs.rem||'0')===x[0]?' selected':'')+'>'+x[1]+'</option>'}).join('')+'</select>';
+}
+function afterLoad(){if(ensureOpen())persist();syncReminders()}
 function paidSum(l){return (l.pays||[]).reduce(function(t,p){return t+(+p.a||0)},0)}
 function dueOf(l){return Math.max(0,(+l.fee||0)-paidSum(l))}
 function syncPaid(l){
@@ -734,6 +773,7 @@ function readData(s){
   }catch(e){return null}
 }
 function persist(){
+  syncReminders();
   if(backend==='supa'){persistSupa();return}
   if(!ref)return;pending=true;if(!saving)flush()
 }
@@ -967,7 +1007,7 @@ function themePicker(){
   return '<div class="look"><div class="t2">Görünüm</div>'+
     '<div class="row"><div class="themes" role="group" aria-label="Renk">'+pal.map(function(x){return '<button data-act="pal" data-v="'+x[0]+'" aria-pressed="'+(prefs.pal===x[0])+'" aria-label="'+x[1]+'" style="background:'+x[2]+'"></button>'}).join('')+'</div></div>'+
     '<div class="modes" role="group" aria-label="Görünüm">'+md.map(function(x){return '<button data-act="mode" data-v="'+x[0]+'" aria-pressed="'+(prefs.mode===x[0])+'">'+x[1]+'</button>'}).join('')+'</div>'+
-    langSelect()+curSelect()+'</div>';
+    langSelect()+curSelect()+remSelect()+'</div>';
 }
 function curSelect(){
   return '<select id="curSel" aria-label="Para birimi">'+Object.keys(CURS).map(function(k){return '<option value="'+k+'"'+(prefs.cur===k?' selected':'')+'>'+k+'</option>'}).join('')+'</select>';
@@ -1581,6 +1621,7 @@ document.addEventListener('change',function(e){
     };
     fr.readAsText(t.files[0]);
   }
+  if(t.id==='remSel'){prefs.rem=t.value;savePrefs();syncReminders()}
   if(t.id==='curSel'){prefs.cur=t.value;savePrefs();location.reload()}
   if(t.id==='langSel'){prefs.lang=t.value;savePrefs();location.reload()}
 });
