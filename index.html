@@ -4,6 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Ders Defteri</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Ders Defteri">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Instrument+Sans:wght@400..700&display=swap" rel="stylesheet">
@@ -278,6 +285,21 @@ var TR_ROWS=[
 ['Bekleyen','Pending','Offen','Pendiente'],
 ['Toplam alacak','Total receivable','Forderungen gesamt','Total por cobrar'],
 ['yapılmış ders ödeme bekliyor','completed lessons awaiting payment','erledigte Stunden warten auf Zahlung','clases dadas pendientes de pago'],
+['Silinenler','Deleted items','Gelöschte Elemente','Elementos eliminados'],
+['Silinenler 90 gün saklanır. İstediğini geri getirebilirsin.','Deleted items are kept for 90 days. You can restore any of them.','Gelöschte Elemente werden 90 Tage aufbewahrt. Du kannst sie wiederherstellen.','Los elementos eliminados se guardan 90 días. Puedes restaurarlos.'],
+['Silinen bir şey yok.','Nothing has been deleted.','Es wurde nichts gelöscht.','No hay nada eliminado.'],
+['Silinen ders','Deleted lesson','Gelöschte Stunde','Clase eliminada'],
+['Silinen kayıt','Deleted record','Gelöschter Eintrag','Registro eliminado'],
+['Silinen ödeme','Deleted payment','Gelöschte Zahlung','Pago eliminado'],
+['Silinen toplu ödeme','Deleted bulk payment','Gelöschte Sammelzahlung','Pago conjunto eliminado'],
+['silindi','deleted','gelöscht','eliminado'],
+['Geri getir','Restore','Wiederherstellen','Restaurar'],
+['Geri getirildi','Restored','Wiederhergestellt','Restaurado'],
+['Çöpü boşalt','Empty trash','Papierkorb leeren','Vaciar papelera'],
+['Çöp boşaltıldı','Trash emptied','Papierkorb geleert','Papelera vaciada'],
+['Önce öğrenci kaydını geri getir','Restore the student record first','Stelle zuerst den Schülereintrag wieder her','Restaura primero el registro del alumno'],
+['Bazı dersler silinmiş, o ödemeler geri gelmedi','Some lessons were deleted, so those payments were not restored','Einige Stunden wurden gelöscht, diese Zahlungen wurden nicht wiederhergestellt','Algunas clases fueron eliminadas y esos pagos no se restauraron'],
+['Uygulama olarak yükle','Install as app','Als App installieren','Instalar como aplicación'],
 ['Geri al / düzenle','Undo / edit','Rückgängig / bearbeiten','Deshacer / editar'],
 ['Toplu ödemeyi geri al','Undo bulk payment','Sammelzahlung rückgängig machen','Deshacer pago conjunto'],
 ['Toplu ödeme geri alındı','Bulk payment undone','Sammelzahlung rückgängig gemacht','Pago conjunto deshecho'],
@@ -540,7 +562,8 @@ function trNode(root){
     if(document.title&&root===document.body)document.title=trText(document.title);
   }finally{trBusy=false}
 }
-var trObs=null;
+var trObs=null,installEv=null;
+window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();installEv=e;if(typeof renderSide==='function')renderSide()});
 function startTr(){
   buildTr();
   document.documentElement.setAttribute('lang',prefs.lang);
@@ -673,7 +696,8 @@ function normalize(d){
     syncPaid(l);
     return l;
   });
-  return {students:ss,lessons:ls,theme:d.theme||'tablo',v:3};
+  var tr=(Array.isArray(d.trash)?d.trash:[]).filter(function(e){return e&&e.id&&e.type});
+  return {students:ss,lessons:ls,trash:tr,theme:d.theme||'tablo',v:3};
 }
 function readData(s){
   if(!s)return null;
@@ -719,7 +743,7 @@ function sessSave(o){o.exp=Date.now()+(o.expires_in||3600)*1000-60000;sess=o;try
 function cacheKey(){return 'dd_cache_'+(sess&&sess.user?sess.user.id:'x')}
 function cacheSave(){try{localStorage.setItem(cacheKey(),JSON.stringify(state))}catch(e){}}
 function cacheLoad(){try{var s=localStorage.getItem(cacheKey());return s?JSON.parse(s):null}catch(e){return null}}
-function emptyState(){return {students:[],lessons:[],theme:'tablo',v:3}}
+function emptyState(){return {students:[],lessons:[],trash:[],theme:'tablo',v:3}}
 async function aCall(path,body){
   var res=await fetch(SUPA+'/auth/v1/'+path,{method:'POST',headers:{apikey:PUB,'Content-Type':'application/json'},body:JSON.stringify(body)});
   var j={};try{j=await res.json()}catch(e){}
@@ -841,9 +865,10 @@ var ICONS={
   chart:'<svg viewBox="0 0 24 24"><path d="M5 20V11M12 20V5M19 20v-6"/></svg>',
   topics:'<svg viewBox="0 0 24 24"><path d="M5 5h14v14H5zM9 9h6M9 13h6M9 16h3"/></svg>',
   pay:'<svg viewBox="0 0 24 24"><rect x="3.5" y="6" width="17" height="12" rx="3"/><path d="M3.5 10h17M16 14.5h1.5"/></svg>',
+  trash:'<svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12M10 11v5M14 11v5"/></svg>',
   money:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M14.5 9.2c-.6-.7-1.5-1-2.5-1-1.4 0-2.4.7-2.4 1.8 0 2.3 5 1.2 5 3.6 0 1.1-1.1 1.9-2.6 1.9-1.1 0-2-.4-2.6-1.1M12 6.8v1.4M12 15.8v1.4"/></svg>'
 };
-var TABS=[['reg','Kayıt','reg'],['cal','Takvim','cal'],['chart','Grafik','chart'],['topics','Konular','topics'],['money','Alacaklar','money'],['pay','Ödemeler','pay']];
+var TABS=[['reg','Kayıt','reg'],['cal','Takvim','cal'],['chart','Grafik','chart'],['topics','Konular','topics'],['money','Alacaklar','money'],['pay','Ödemeler','pay'],['trash','Silinenler','trash']];
 function themePicker(){
   var pal=[['mavi','Mavi tema','#1FA2F0'],['orman','Orman teması','#2FBF94']];
   var md=[['auto','Otomatik'],['light','Açık'],['dark','Koyu']];
@@ -869,7 +894,7 @@ function renderSide(){
   s.className=ui.menu?'open':'';
   s.innerHTML='<div class="brand">Ders Defteri<small>Özel ders ve grup takibi</small></div><nav class="menu">'+
     TABS.map(function(t){return '<button data-act="tab" data-v="'+t[0]+'"'+(ui.tab===t[0]?' aria-current="page"':'')+'>'+ICONS[t[2]]+t[1]+(t[0]==='money'&&un?'<span class="badge num">'+un+'</span>':'')+'</button>'}).join('')+
-    '</nav><div class="side-foot"><span id="syncSlot">'+syncText()+'</span>'+(inClaude?'':(backend==='supa'?(sess&&sess.user&&sess.user.email?'<span class="t2" style="overflow-wrap:anywhere">'+esc(sess.user.email)+'</span>':'')+'<button class="chip edit" data-act="logout">Çıkış yap</button>':'<button class="chip edit" data-act="setup">Giriş yap</button>'))+themePicker()+'</div>';
+    '</nav><div class="side-foot"><span id="syncSlot">'+syncText()+'</span>'+(installEv?'<button class="chip edit" data-act="installApp">Uygulama olarak yükle</button>':'')+(inClaude?'':(backend==='supa'?(sess&&sess.user&&sess.user.email?'<span class="t2" style="overflow-wrap:anywhere">'+esc(sess.user.email)+'</span>':'')+'<button class="chip edit" data-act="logout">Çıkış yap</button>':'<button class="chip edit" data-act="setup">Giriş yap</button>'))+themePicker()+'</div>';
   document.getElementById('dscrim').className='drawer-scrim'+(ui.menu?' on':'');
   document.getElementById('ttl').textContent=(TABS.find(function(t){return t[0]===ui.tab})||[0,''])[1];
 }
@@ -1033,6 +1058,42 @@ function chartPay(year,sel){
       '<text class="m" x="'+(x+bw/2)+'" y="'+(T+ph+13)+'" text-anchor="middle">'+MONTHS[i].slice(0,3)+'</text></g>';
   });
   return '<svg viewBox="0 0 '+W+' '+H+'" width="100%" role="img" aria-label="'+year+' yılında aylara göre tahsil edilen ödemeler, toplam '+money(vs.reduce(function(a,b){return a+b},0))+'">'+g+'</svg>';
+}
+/* ---------- Silinenler ---------- */
+function trashPush(e){
+  var t=state.trash=state.trash||[],lim=new Date();lim.setDate(lim.getDate()-90);
+  e.id=uid();e.at=new Date().toISOString();t.push(e);
+  state.trash=t.filter(function(x){return x.at>lim.toISOString()}).slice(-150);
+}
+function viewTrash(){
+  var t=(state.trash||[]).slice().sort(function(a,b){return a.at<b.at?1:-1});
+  var html='<div class="hero"><span class="lab">Silinenler</span><div class="big num">'+t.length+'</div><div class="sub"><span>Silinenler 90 gün saklanır. İstediğini geri getirebilirsin.</span></div></div>';
+  if(!t.length)return html+'<p class="empty">Silinen bir şey yok.</p>';
+  html+=t.map(function(e){
+    var ti,de;
+    if(e.type==='lesson'){ti='Silinen ders · '+esc(e.name||'');de=trDate(e.lesson.date)+(e.lesson.topic?' · '+e.lesson.topic:'')+' · '+money(e.lesson.fee)}
+    else if(e.type==='student'){ti='Silinen kayıt · '+esc(e.student.name);de=e.lessons.length+' ders'}
+    else if(e.type==='pay'){ti='Silinen ödeme · '+esc(e.name||'');de=trDate(e.ldate)+' dersi · '+money(e.pay.a)+' ('+trDate(e.pay.d)+')'}
+    else{ti='Silinen toplu ödeme';de=e.items.length+' ders · '+money(e.items.reduce(function(t,x){return t+(+x.pay.a||0)},0))}
+    return '<section class="card"><div class="row"><div class="grow"><div class="t1">'+ti+'</div><div class="t2 num">'+esc(de)+' · silindi '+trDate(e.at.slice(0,10))+'</div></div><button class="btn primary sm" data-act="trashRestore" data-id="'+e.id+'">Geri getir</button></div></section>';
+  }).join('');
+  return html+'<button class="btn ghost block" data-act="trashEmpty">Çöpü boşalt</button>';
+}
+function trashRestore(e){
+  if(e.type==='student'){
+    if(!stById(e.student.id))state.students.push(e.student);
+    e.lessons.forEach(function(l){if(!lById(l.id))state.lessons.push(l)});
+    return true;
+  }
+  if(e.type==='lesson'){
+    if(!stById(e.lesson.sid)){toast('Önce öğrenci kaydını geri getir');return false}
+    if(!lById(e.lesson.id))state.lessons.push(e.lesson);
+    return true;
+  }
+  var items=e.type==='pay'?[{lid:e.lid,pay:e.pay}]:e.items,miss=false;
+  items.forEach(function(x){var l=lById(x.lid);if(!l){miss=true;return}l.pays.push(x.pay);syncPaid(l)});
+  if(miss)toast('Bazı dersler silinmiş, o ödemeler geri gelmedi');
+  return true;
 }
 function viewPay(){
   var key=ui.month,year=key.slice(0,4),yl=paidYear(year),total=sum(yl);
@@ -1210,7 +1271,7 @@ function renderSheet(){
 /* ---------- Çizim ---------- */
 function renderMain(){
   var m=document.getElementById('main'),st=m.scrollTop;
-  var v=ui.tab==='reg'?viewReg():ui.tab==='cal'?viewCal():ui.tab==='chart'?viewChart():ui.tab==='topics'?viewTopics():ui.tab==='pay'?viewPay():viewMoney();
+  var v=ui.tab==='reg'?viewReg():ui.tab==='cal'?viewCal():ui.tab==='chart'?viewChart():ui.tab==='topics'?viewTopics():ui.tab==='pay'?viewPay():ui.tab==='trash'?viewTrash():viewMoney();
   var warn=(ui.sync==='local'||ui.sync==='fail'||ui.sync==='err')?'<div class="preview" style="background:var(--warn-soft);color:var(--warn)" role="alert">Dikkat: Kayıtlar şu an saklanmıyor, sayfa yenilenince eklediklerin kaybolur.'+(ui.sync==='fail'?' ('+esc(ui.err||'')+')':'')+'</div>':'';
   m.innerHTML='<div class="inner">'+warn+v+'</div>';
   m.scrollTop=st;
@@ -1293,11 +1354,20 @@ document.addEventListener('click',function(e){
       if(isNaN(pa)||pa<1){toast('Geçerli bir tutar yaz');break}
       pa=Math.min(pa,dueOf(l));l.pays.push({d:pd,a:pa});syncPaid(l);
       persist();render();renderSheet();toast('Ödeme eklendi');break;}
+    case 'installApp':if(installEv){installEv.prompt();installEv=null;renderSide()}break;
+    case 'trashRestore':{
+      var te=(state.trash||[]).find(function(x){return x.id===id});
+      if(te&&trashRestore(te)){state.trash=state.trash.filter(function(x){return x.id!==id});persist();render();toast('Geri getirildi')}
+      break;}
+    case 'trashEmpty':
+      if(!b.dataset.armed){b.dataset.armed='1';b.textContent='Silmeyi onayla';break}
+      state.trash=[];persist();render();toast('Çöp boşaltıldı');break;
     case 'payBatchDel':
-      state.lessons.forEach(function(x){if((x.pays||[]).some(function(p){return p.b===v})){x.pays=x.pays.filter(function(p){return p.b!==v});syncPaid(x)}});
+      var bitems=[];state.lessons.forEach(function(x){if((x.pays||[]).some(function(p){return p.b===v})){x.pays.filter(function(p){return p.b===v}).forEach(function(p){bitems.push({lid:x.id,pay:p})});x.pays=x.pays.filter(function(p){return p.b!==v});syncPaid(x)}});
+      if(bitems.length)trashPush({type:'paybatch',items:bitems});
       ui.sheet=null;persist();render();toast('Toplu ödeme geri alındı');break;
     case 'payDel':
-      l=lById(ui.sheet.id);if(l){l.pays.splice(parseInt(v,10),1);syncPaid(l);persist();render();renderSheet();toast('Ödeme silindi')}break;
+      l=lById(ui.sheet.id);if(l){var rp=l.pays.splice(parseInt(v,10),1)[0];if(rp)trashPush({type:'pay',lid:l.id,name:nameOf(l),ldate:l.date,pay:rp});syncPaid(l);persist();render();renderSheet();toast('Ödeme silindi')}break;
     case 'payAll':var payAllB=uid();state.lessons.forEach(function(x){if(x.sid===id&&isDone(x)&&!x.paid){x.pays.push({d:ds(new Date()),a:dueOf(x),b:payAllB});syncPaid(x)}});persist();render();toast('Hepsi ödendi olarak işaretlendi');break;
     case 'addLesson':ui.sheet={type:'lesson',date:v||ds(new Date())};renderSheet();break;
     case 'editLesson':ui.sheet={type:'lesson',id:id};renderSheet();break;
@@ -1333,7 +1403,8 @@ document.addEventListener('click',function(e){
       ui.sheet=null;persist();render();toast('Kaydedildi');break;}
     case 'deleteStudent':
       if(!b.dataset.armed){b.dataset.armed='1';b.textContent='Silmeyi onayla';break}
-      var did=ui.sheet.id;
+      var did=ui.sheet.id,dst=stById(did);
+      if(dst)trashPush({type:'student',student:JSON.parse(JSON.stringify(dst)),lessons:JSON.parse(JSON.stringify(state.lessons.filter(function(x){return x.sid===did})))});
       state.students=state.students.filter(function(x){return x.id!==did});
       state.lessons=state.lessons.filter(function(x){return x.sid!==did});
       ui.sheet=null;persist();render();toast('Kayıt silindi');break;
@@ -1349,6 +1420,7 @@ document.addEventListener('click',function(e){
       ui.sheet=null;persist();render();toast('Ders kaydedildi');break;}
     case 'deleteLesson':
       if(!b.dataset.armed){b.dataset.armed='1';b.textContent='Silmeyi onayla';break}
+      var dl=lById(ui.sheet.id);if(dl)trashPush({type:'lesson',name:nameOf(dl),lesson:JSON.parse(JSON.stringify(dl))});
       state.lessons=state.lessons.filter(function(x){return x.id!==ui.sheet.id});
       ui.sheet=null;persist();render();toast('Ders silindi');break;
     case 'pickMonth':ui.month=v;render();break;
@@ -1378,6 +1450,7 @@ document.addEventListener('visibilitychange',function(){
   if(document.visibilityState!=='visible'||backend!=='supa'||sSaving||sPending||ui.sheet||Date.now()-lastLoad<30000)return;
   sLoad().then(function(){render()}).catch(function(){});
 });
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(function(){});
 applyLook();applyLang();
 render();
 trNode(document.body);
