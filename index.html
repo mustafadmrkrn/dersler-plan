@@ -286,6 +286,25 @@ var TR_ROWS=[
 ['Toplam alacak','Total receivable','Forderungen gesamt','Total por cobrar'],
 ['yapılmış ders ödeme bekliyor','completed lessons awaiting payment','erledigte Stunden warten auf Zahlung','clases dadas pendientes de pago'],
 ['Para birimi','Currency','Währung','Moneda'],
+['Yedek al','Download backup','Backup herunterladen','Descargar copia'],
+['Yedekten yükle','Restore from backup','Aus Backup laden','Restaurar copia'],
+['Yedek indirildi','Backup downloaded','Backup heruntergeladen','Copia descargada'],
+['Yedek yüklendi','Backup restored','Backup geladen','Copia restaurada'],
+['Yedeği yükle','Restore backup','Backup laden','Restaurar copia'],
+['Mevcut kayıtların yerine yükle','Replace current records','Aktuelle Daten ersetzen','Reemplazar registros actuales'],
+['Bu dosya geçerli bir Hocaly yedeği değil','This file is not a valid Hocaly backup','Diese Datei ist kein gültiges Hocaly-Backup','Este archivo no es una copia válida de Hocaly'],
+['Yüklersen şu anki kayıtların yerine geçer.','If you restore it, it replaces your current records.','Beim Laden werden deine aktuellen Daten ersetzt.','Al restaurar, reemplaza tus registros actuales.'],
+['Hesabı sil','Delete account','Konto löschen','Eliminar cuenta'],
+['Hesabın ve bütün kayıtların (öğrenciler, dersler, ödemeler) kalıcı olarak silinir. Bu işlem geri alınamaz.','Your account and all your records (students, lessons, payments) will be permanently deleted. This cannot be undone.','Dein Konto und alle Daten (Schüler, Stunden, Zahlungen) werden endgültig gelöscht. Das kann nicht rückgängig gemacht werden.','Tu cuenta y todos tus registros (alumnos, clases, pagos) se eliminarán de forma permanente. No se puede deshacer.'],
+['Şifren','Your password','Dein Passwort','Tu contraseña'],
+['Vazgeç','Cancel','Abbrechen','Cancelar'],
+['Hesabımı sil','Delete my account','Mein Konto löschen','Eliminar mi cuenta'],
+['Kalıcı olarak silmeyi onayla','Confirm permanent deletion','Endgültiges Löschen bestätigen','Confirmar eliminación permanente'],
+['Hesap siliniyor…','Deleting account…','Konto wird gelöscht…','Eliminando cuenta…'],
+['Şifreni yaz','Enter your password','Gib dein Passwort ein','Escribe tu contraseña'],
+['Şifremi unuttum','Forgot password','Passwort vergessen','Olvidé mi contraseña'],
+['Önce e-postanı yaz','Enter your email first','Gib zuerst deine E-Mail ein','Escribe primero tu correo'],
+['Şifre yenileme bağlantısı e-postana gönderildi','A password reset link was sent to your email','Ein Link zum Zurücksetzen wurde an deine E-Mail gesendet','Se envió un enlace para restablecer la contraseña a tu correo'],
 ['Silinenler','Deleted items','Gelöschte Elemente','Elementos eliminados'],
 ['Silinenler 90 gün saklanır. İstediğini geri getirebilirsin.','Deleted items are kept for 90 days. You can restore any of them.','Gelöschte Elemente werden 90 Tage aufbewahrt. Du kannst sie wiederherstellen.','Los elementos eliminados se guardan 90 días. Puedes restaurarlos.'],
 ['Silinen bir şey yok.','Nothing has been deleted.','Es wurde nichts gelöscht.','No hay nada eliminado.'],
@@ -749,6 +768,68 @@ function cacheKey(){return 'dd_cache_'+(sess&&sess.user?sess.user.id:'x')}
 function cacheSave(){try{localStorage.setItem(cacheKey(),JSON.stringify(state))}catch(e){}}
 function cacheLoad(){try{var s=localStorage.getItem(cacheKey());return s?JSON.parse(s):null}catch(e){return null}}
 function emptyState(){return {students:[],lessons:[],trash:[],theme:'tablo',v:3}}
+/* Firebase (Spark) arka ucu: apiKey ve projectId dolunca Supabase yerine bu kullanılır. */
+var FB=window.HOCALY_FB||{apiKey:'AIzaSyBKRUIe_o36oHbvUsANFy_lN0xrUp-_Cm4',projectId:'fentek10-z0cf78'};
+var useFb=!!FB.apiKey;
+async function fbPost(url,body){
+  var res=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  var j={};try{j=await res.json()}catch(e){}
+  if(!res.ok)throw new Error((j.error&&j.error.message)||('Hata '+res.status));
+  return j;
+}
+function fbAuthUrl(ep){return 'https://identitytoolkit.googleapis.com/v1/accounts:'+ep+'?key='+FB.apiKey}
+function normSess(j){return {access_token:j.idToken||j.id_token,refresh_token:j.refreshToken||j.refresh_token,expires_in:+(j.expiresIn||j.expires_in||3600),user:{id:j.localId||j.user_id,email:j.email||''}}}
+async function authCall(kind,email,pw){
+  if(!useFb)return aCall(kind==='signup'?'signup':'token?grant_type=password',{email:email,password:pw});
+  return normSess(await fbPost(fbAuthUrl(kind==='signup'?'signUp':'signInWithPassword'),{email:email,password:pw,returnSecureToken:true}));
+}
+async function resetCall(email){
+  if(!useFb)return aCall('recover',{email:email});
+  return fbPost(fbAuthUrl('sendOobCode'),{requestType:'PASSWORD_RESET',email:email});
+}
+function fsUrl(){return 'https://firestore.googleapis.com/v1/projects/'+FB.projectId+'/databases/(default)/documents/ders_state/'+sess.user.id}
+async function refreshSess(){
+  if(!useFb)return aCall('token?grant_type=refresh_token',{refresh_token:sess.refresh_token});
+  var res=await fetch('https://securetoken.googleapis.com/v1/token?key='+FB.apiKey,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'grant_type=refresh_token&refresh_token='+encodeURIComponent(sess.refresh_token)});
+  var j={};try{j=await res.json()}catch(e){}
+  if(!res.ok)throw new Error((j.error&&j.error.message)||'auth');
+  var n=normSess(j);n.user=sess.user;return n;
+}
+async function dbRead(){
+  if(!useFb){var rows=await rest('GET','?select=state,updated_at');return rows.length?{state:rows[0].state,rev:rows[0].updated_at}:null}
+  var t=await getToken(),res=await fetch(fsUrl(),{headers:{Authorization:'Bearer '+t}});
+  if(res.status===404)return null;
+  if(res.status===401)throw new Error('auth');
+  if(!res.ok)throw new Error('Sunucu '+res.status);
+  var j=await res.json(),f=j.fields&&j.fields.state&&j.fields.state.stringValue;
+  return f?{state:JSON.parse(f),rev:j.updateTime}:null;
+}
+async function dbWrite(){
+  if(!useFb){
+    var now=new Date().toISOString(),rows;
+    if(rev)rows=await rest('PATCH','?user_id=eq.'+sess.user.id+'&updated_at=eq.'+encodeURIComponent(rev),{state:state,updated_at:now},'return=representation');
+    else rows=await rest('POST','?on_conflict=user_id',{user_id:sess.user.id,state:state,updated_at:now},'resolution=ignore-duplicates,return=representation');
+    return rows.length?rows[0].updated_at:null;
+  }
+  var t=await getToken();
+  var url=fsUrl()+'?updateMask.fieldPaths=state&'+(rev?'currentDocument.updateTime='+encodeURIComponent(rev):'currentDocument.exists=false');
+  var res=await fetch(url,{method:'PATCH',headers:{Authorization:'Bearer '+t,'Content-Type':'application/json'},body:JSON.stringify({fields:{state:{stringValue:JSON.stringify(state)}}})});
+  if(res.status===401)throw new Error('auth');
+  if(!res.ok){
+    var e={};try{e=await res.json()}catch(x){}
+    var st=e.error&&e.error.status;
+    if(st==='FAILED_PRECONDITION'||st==='ABORTED'||st==='ALREADY_EXISTS'||res.status===409)return null;
+    throw new Error('Sunucu '+res.status);
+  }
+  return (await res.json()).updateTime;
+}
+async function delAccount(pw){
+  var j=await fbPost(fbAuthUrl('signInWithPassword'),{email:sess.user.email,password:pw,returnSecureToken:true});
+  var tok=j.idToken;
+  var r=await fetch(fsUrl(),{method:'DELETE',headers:{Authorization:'Bearer '+tok}});
+  if(!r.ok&&r.status!==404)throw new Error('Sunucu '+r.status);
+  await fbPost(fbAuthUrl('delete'),{idToken:tok});
+}
 async function aCall(path,body){
   var res=await fetch(SUPA+'/auth/v1/'+path,{method:'POST',headers:{apikey:PUB,'Content-Type':'application/json'},body:JSON.stringify(body)});
   var j={};try{j=await res.json()}catch(e){}
@@ -757,6 +838,12 @@ async function aCall(path,body){
 }
 function authMsg(err){
   var m=String(err&&err.message||err),l=m.toLowerCase();
+  if(l.indexOf('email_exists')>=0)return 'Bu e-posta zaten kayıtlı. Giriş yap.';
+  if(l.indexOf('invalid_login_credentials')>=0||l.indexOf('invalid_password')>=0||l.indexOf('email_not_found')>=0)return 'E-posta ya da şifre yanlış.';
+  if(l.indexOf('weak_password')>=0)return 'Şifre en az 8 karakter olmalı.';
+  if(l.indexOf('too_many_attempts')>=0)return 'Çok fazla deneme yapıldı. Biraz bekleyip tekrar dene.';
+  if(l.indexOf('invalid_email')>=0||l.indexOf('missing_email')>=0)return 'Geçerli bir e-posta yaz.';
+  if(l.indexOf('operation_not_allowed')>=0)return 'E-posta ile giriş Firebase konsolunda kapalı.';
   if(l.indexOf('already registered')>=0||l.indexOf('already been registered')>=0)return 'Bu e-posta zaten kayıtlı. Giriş yap.';
   if(l.indexOf('invalid login')>=0)return 'E-posta ya da şifre yanlış.';
   if(l.indexOf('not confirmed')>=0)return 'E-postanı henüz onaylamadın. Gelen kutundaki bağlantıya tıkla.';
@@ -770,7 +857,7 @@ function authMsg(err){
 async function getToken(){
   if(!sess)throw new Error('auth');
   if(Date.now()>sess.exp){
-    try{sessSave(await aCall('token?grant_type=refresh_token',{refresh_token:sess.refresh_token}))}
+    try{sessSave(await refreshSess())}
     catch(e){sess=null;try{localStorage.removeItem('dd_sess')}catch(x){}throw new Error('auth')}
   }
   return sess.access_token;
@@ -788,8 +875,8 @@ async function rest(method,qs,body,prefer){
   }finally{clearTimeout(to)}
 }
 async function sLoad(){
-  var rows=await rest('GET','?select=state,updated_at');
-  if(rows.length){state=normalize(rows[0].state);rev=rows[0].updated_at}
+  var r=await dbRead();
+  if(r&&r.state){state=normalize(r.state);rev=r.rev}
   else{rev='';state=emptyState()}
   if(!state.students.length)ui.tab='reg';
   lastLoad=Date.now();ui.sync='ok';cacheSave();afterLoad();
@@ -817,10 +904,8 @@ async function sFlush(){
   while(sPending){
     sPending=false;
     try{
-      var now=new Date().toISOString(),rows;
-      if(rev)rows=await rest('PATCH','?user_id=eq.'+sess.user.id+'&updated_at=eq.'+encodeURIComponent(rev),{state:state,updated_at:now},'return=representation');
-      else rows=await rest('POST','?on_conflict=user_id',{user_id:sess.user.id,state:state,updated_at:now},'resolution=ignore-duplicates,return=representation');
-      if(rows.length){rev=rows[0].updated_at;ui.sync='ok';cacheSave()}
+      var nr=await dbWrite();
+      if(nr){rev=nr;ui.sync='ok';cacheSave()}
       else{await sLoad();render();toast('Kayıt başka yerde değişmiş, yenilendi. Son işlemini tekrar yap.')}
     }catch(e){
       if(String(e&&e.message)==='auth'){ui.sync='fail';ui.err='Oturum süresi doldu, yeniden giriş yap';break}
@@ -902,7 +987,7 @@ function renderSide(){
   s.className=ui.menu?'open':'';
   s.innerHTML='<div class="brand">Hocaly<small>Özel ders ve grup takibi</small></div><nav class="menu">'+
     TABS.map(function(t){return '<button data-act="tab" data-v="'+t[0]+'"'+(ui.tab===t[0]?' aria-current="page"':'')+'>'+ICONS[t[2]]+t[1]+(t[0]==='money'&&un?'<span class="badge num">'+un+'</span>':'')+'</button>'}).join('')+
-    '</nav><div class="side-foot"><span id="syncSlot">'+syncText()+'</span>'+(installEv?'<button class="chip edit" data-act="installApp">Uygulama olarak yükle</button>':'')+(inClaude?'':(backend==='supa'?(sess&&sess.user&&sess.user.email?'<span class="t2" style="overflow-wrap:anywhere">'+esc(sess.user.email)+'</span>':'')+'<button class="chip edit" data-act="logout">Çıkış yap</button>':'<button class="chip edit" data-act="setup">Giriş yap</button>'))+themePicker()+'</div>';
+    '</nav><div class="side-foot"><span id="syncSlot">'+syncText()+'</span>'+(inClaude?'':'<button class="chip edit" data-act="backup">Yedek al</button><button class="chip edit" data-act="restoreOpen">Yedekten yükle</button><input type="file" id="bkFile" accept=".json,application/json" hidden>')+(installEv?'<button class="chip edit" data-act="installApp">Uygulama olarak yükle</button>':'')+(inClaude?'':(backend==='supa'?(sess&&sess.user&&sess.user.email?'<span class="t2" style="overflow-wrap:anywhere">'+esc(sess.user.email)+'</span>':'')+'<button class="chip edit" data-act="logout">Çıkış yap</button>'+(useFb?'<button class="chip edit" data-act="delAcctOpen">Hesabı sil</button>':''):'<button class="chip edit" data-act="setup">Giriş yap</button>'))+themePicker()+'</div>';
   document.getElementById('dscrim').className='drawer-scrim'+(ui.menu?' on':'');
   document.getElementById('ttl').textContent=(TABS.find(function(t){return t[0]===ui.tab})||[0,''])[1];
 }
@@ -1255,12 +1340,22 @@ function sheetWhen(sh){
     '<div class="two"><div class="field"><label for="w_time">Başlangıç saati</label>'+tinput('w_time',sh.time)+'</div><div class="field"><label for="w_end">Bitiş saati</label>'+tinput('w_end',sh.end)+'</div></div>'+
     '<div class="actions"><button class="btn ghost" data-act="closeSheet">Vazgeç</button><button class="btn primary" data-act="whenSave">Kaydet</button></div>';
 }
+function sheetRestore(){
+  var p=ui.pendingRestore||{students:[],lessons:[]};
+  return '<h1>Yedeği yükle</h1><p class="t2" style="margin:0">Dosyada <b class="num">'+p.students.length+'</b> öğrenci ve <b class="num">'+p.lessons.length+'</b> ders var. Yüklersen şu anki kayıtların yerine geçer.</p>'+
+    '<div class="actions"><button class="btn ghost" data-act="scrim">Vazgeç</button><button class="btn primary" data-act="restoreDo">Yedeği yükle</button></div>';
+}
+function sheetDelAcct(){
+  return '<h1>Hesabı sil</h1><p class="t2" style="margin:0">Hesabın ve bütün kayıtların (öğrenciler, dersler, ödemeler) kalıcı olarak silinir. Bu işlem geri alınamaz.</p>'+
+    '<div class="field"><label for="d_pass">Şifren</label><input type="password" id="d_pass" autocomplete="current-password"></div>'+
+    '<div class="actions"><button class="btn ghost" data-act="scrim">Vazgeç</button><button class="btn danger" data-act="delAcct">Hesabımı sil</button></div>';
+}
 function sheetSetup(){
   return '<h1>Giriş yap</h1><p class="t2" style="margin:0">Kayıtların veritabanında bu hesaba bağlı saklanır. İlk kez kullanıyorsan "Hesap oluştur"a bas.</p>'+
     '<div class="field"><label for="s_mail">E-posta</label><input type="email" id="s_mail" autocomplete="username" placeholder="ornek@gmail.com"></div>'+
     '<div class="field"><label for="s_pass">Şifre</label><input type="password" id="s_pass" autocomplete="current-password" placeholder="en az 8 karakter"></div>'+
     '<div class="actions"><button class="btn ghost" data-act="signup">Hesap oluştur</button><button class="btn primary" data-act="login">Giriş yap</button></div>'+
-    '<div class="actions"><button class="btn ghost sm" data-act="skipSetup">Şimdilik örnek veri</button></div>'+'<div class="field">'+langSelect()+'</div><div class="field">'+curSelect()+'</div>';
+    '<div class="actions"><button class="btn ghost sm" data-act="resetPw">Şifremi unuttum</button><button class="btn ghost sm" data-act="skipSetup">Şimdilik örnek veri</button></div>'+'<div class="field">'+langSelect()+'</div><div class="field">'+curSelect()+'</div>';
 }
 function sheetCsv(sh){
   var scope=sh&&sh.scope||'month';
@@ -1271,7 +1366,7 @@ function sheetCsv(sh){
 function renderSheet(){
   var root=document.getElementById('sheetRoot'),sh=ui.sheet;
   if(!sh){root.innerHTML='';return}
-  var inner=sh.type==='setup'?sheetSetup():sh.type==='when'?sheetWhen(sh):sh.type==='lesson'?sheetLesson(sh):sh.type==='pay'?sheetPay(sh):sh.type==='payPart'?sheetPayPart(sh):sh.type==='postpone'?sheetPostpone(sh):sh.type==='student'?sheetStudent(sh):sheetCsv(sh);
+  var inner=sh.type==='setup'?sheetSetup():sh.type==='restore'?sheetRestore():sh.type==='delacct'?sheetDelAcct():sh.type==='when'?sheetWhen(sh):sh.type==='lesson'?sheetLesson(sh):sh.type==='pay'?sheetPay(sh):sh.type==='payPart'?sheetPayPart(sh):sh.type==='postpone'?sheetPostpone(sh):sh.type==='student'?sheetStudent(sh):sheetCsv(sh);
   root.innerHTML='<div class="scrim" data-act="scrim"><div class="sheet" role="dialog" aria-modal="true">'+inner+'</div></div>';
   if(sh.focus){var f=val(sh.focus);if(f)setTimeout(function(){try{f.focus()}catch(e){}},60)}
 }
@@ -1330,9 +1425,34 @@ document.addEventListener('click',function(e){
       if(!em||pw.length<8){toast('E-posta ve en az 8 karakterlik şifre yaz');break}
       var isUp=act==='signup';
       toast(isUp?'Hesap oluşturuluyor…':'Giriş yapılıyor…');
-      aCall(isUp?'signup':'token?grant_type=password',{email:em,password:pw}).then(function(j){
+      authCall(isUp?'signup':'login',em,pw).then(function(j){
         if(!j.access_token){toast('Hesap oluşturuldu. E-postana gelen onay bağlantısına tıkla, sonra giriş yap.');return}
         sessSave(j);ui.sheet=null;renderSheet();bootSupa();
+      }).catch(function(err){toast(authMsg(err))});
+      break;}
+    case 'backup':{
+      var bj=JSON.stringify(state),bb=new Blob([bj],{type:'application/json'}),ba=document.createElement('a');
+      ba.href=URL.createObjectURL(bb);ba.download='hocaly-yedek-'+ds(new Date())+'.json';document.body.appendChild(ba);ba.click();
+      setTimeout(function(){URL.revokeObjectURL(ba.href);ba.remove()},500);toast('Yedek indirildi');break;}
+    case 'restoreOpen':ui.menu=false;renderSide();val('bkFile').value='';val('bkFile').click();break;
+    case 'restoreDo':
+      if(!ui.pendingRestore)break;
+      if(!b.dataset.armed&&(state.students.length||state.lessons.length)){b.dataset.armed='1';b.textContent='Mevcut kayıtların yerine yükle';break}
+      state=ui.pendingRestore;ui.pendingRestore=null;ui.sheet=null;persist();render();toast('Yedek yüklendi');break;
+    case 'resetPw':{
+      var rm=val('s_mail').value.trim();
+      if(!rm){toast('Önce e-postanı yaz');break}
+      resetCall(rm).then(function(){toast('Şifre yenileme bağlantısı e-postana gönderildi')}).catch(function(err){toast(authMsg(err))});
+      break;}
+    case 'delAcctOpen':ui.menu=false;renderSide();ui.sheet={type:'delacct',focus:'d_pass'};renderSheet();break;
+    case 'delAcct':{
+      var dp=val('d_pass').value;
+      if(!dp){toast('Şifreni yaz');break}
+      if(!b.dataset.armed){b.dataset.armed='1';b.textContent='Kalıcı olarak silmeyi onayla';break}
+      toast('Hesap siliniyor…');
+      delAccount(dp).then(function(){
+        try{localStorage.removeItem('dd_sess');localStorage.removeItem(cacheKey())}catch(x){}
+        location.reload();
       }).catch(function(err){toast(authMsg(err))});
       break;}
     case 'logout':
@@ -1448,6 +1568,17 @@ document.addEventListener('change',function(e){
   if(t.id==='f_sid'&&ui.sheet&&ui.sheet.type==='lesson'&&!ui.sheet.id){var s=stById(t.value);if(s)val('f_fee').value=s.fee}
   if(t.id==='k_sid'){ui.kSid=t.value;renderMain()}
   if(t.id==='g_open')regPreview();
+  if(t.id==='bkFile'&&t.files&&t.files[0]){
+    var fr=new FileReader();
+    fr.onload=function(){
+      try{
+        var d=JSON.parse(fr.result);
+        if(!d||!Array.isArray(d.students)||!Array.isArray(d.lessons))throw new Error('x');
+        ui.pendingRestore=normalize(d);ui.sheet={type:'restore'};renderSheet();
+      }catch(x){toast('Bu dosya geçerli bir Hocaly yedeği değil')}
+    };
+    fr.readAsText(t.files[0]);
+  }
   if(t.id==='curSel'){prefs.cur=t.value;savePrefs();location.reload()}
   if(t.id==='langSel'){prefs.lang=t.value;savePrefs();location.reload()}
 });
