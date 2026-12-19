@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Ders Defteri</title>
+<title>Hoca Defteri</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-180.png">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Ders Defteri">
+<meta name="apple-mobile-web-app-title" content="Hoca Defteri">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -250,7 +250,7 @@ var LDATA={
   es:{loc:'es-ES',months:['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'],days:['domingo','lunes','martes','miércoles','jueves','viernes','sábado'],wd:['lun','mar','mié','jue','vie','sáb','dom'],dayFirst:true}
 };
 var TR_ROWS=[
-['Ders Defteri','Lesson Log','Unterrichtsbuch','Diario de clases'],
+['Hoca Defteri','Hoca Defteri','Hoca Defteri','Hoca Defteri'],
 ['Özel ders ve grup takibi','Private lesson and group tracking','Einzel- und Gruppenunterricht im Blick','Seguimiento de clases particulares y grupos'],
 ['Menüyü aç','Open menu','Menü öffnen','Abrir menú'],
 ['Menü','Menu','Menü','Menú'],
@@ -285,6 +285,7 @@ var TR_ROWS=[
 ['Bekleyen','Pending','Offen','Pendiente'],
 ['Toplam alacak','Total receivable','Forderungen gesamt','Total por cobrar'],
 ['yapılmış ders ödeme bekliyor','completed lessons awaiting payment','erledigte Stunden warten auf Zahlung','clases dadas pendientes de pago'],
+['Para birimi','Currency','Währung','Moneda'],
 ['Silinenler','Deleted items','Gelöschte Elemente','Elementos eliminados'],
 ['Silinenler 90 gün saklanır. İstediğini geri getirebilirsin.','Deleted items are kept for 90 days. You can restore any of them.','Gelöschte Elemente werden 90 Tage aufbewahrt. Du kannst sie wiederherstellen.','Los elementos eliminados se guardan 90 días. Puedes restaurarlos.'],
 ['Silinen bir şey yok.','Nothing has been deleted.','Es wurde nichts gelöscht.','No hay nada eliminado.'],
@@ -514,10 +515,12 @@ var TR_ROWS=[
 ['Öğrenci Dört','Student Four','Schüler Vier','Alumno Cuatro'],
 ['Öğrenci Beş','Student Five','Schüler Fünf','Alumno Cinco']
 ];
+var CURS={TRY:'₺',USD:'$',EUR:'€',GBP:'£',CHF:'CHF',CAD:'CA$',AUD:'A$',PLN:'zł',SEK:'kr',RUB:'₽',INR:'₹',JPY:'¥'};
 var prefs=(function(){
   var o={};try{o=JSON.parse(localStorage.getItem('dd_prefs'))||{}}catch(e){}
   if(!LDATA[o.lang]){var n=((navigator.language||'tr').slice(0,2)).toLowerCase();o.lang=LDATA[n]?n:'en'}
   if(['auto','light','dark'].indexOf(o.mode)<0)o.mode='auto';
+  if(!CURS[o.cur])o.cur='TRY';
   if(['mavi','orman'].indexOf(o.pal)<0)o.pal='mavi';
   return o;
 })();
@@ -540,7 +543,9 @@ function buildTr(){
   var esc2=keys.map(function(x){return x.replace(/[.*+?^${}()|[\]\\\/]/g,'\\$&')});
   trRe=new RegExp('(^|[^\\p{L}\\p{N}])(?:'+esc2.join('|')+')(?![\\p{L}\\p{N}])','gu');
 }
-function trText(s){
+function CS(){return CURS[prefs.cur]||'₺'}
+function trText(s){var r=trText0(s);if(r&&r.indexOf('₺')>-1&&CS()!=='₺')r=r.replace(/₺/g,CS());return r}
+function trText0(s){
   if(!trRe||!s||!/[A-Za-zÇĞİÖŞÜçğıöşü]/.test(s))return s;
   var t=s.trim();
   if(trMap[t]!=null)return s.replace(t,trMap[t]);
@@ -548,7 +553,7 @@ function trText(s){
 }
 var trBusy=false;
 function trNode(root){
-  if(!trRe||!root)return;
+  if((!trRe&&CS()==='₺')||!root)return;
   trBusy=true;
   try{
     var w=document.createTreeWalker(root.nodeType===1||root.nodeType===11?root:document.body,NodeFilter.SHOW_TEXT,{acceptNode:function(n){
@@ -569,7 +574,7 @@ function startTr(){
   document.documentElement.setAttribute('lang',prefs.lang);
   if(!trObs&&typeof MutationObserver==='function'){
     trObs=new MutationObserver(function(ms){
-      if(trBusy||!trRe)return;
+      if(trBusy||(!trRe&&CS()==='₺'))return;
       ms.forEach(function(m){
         if(m.type==='characterData'){var v=trText(m.target.nodeValue);if(v!==m.target.nodeValue){trBusy=true;m.target.nodeValue=v;trBusy=false}}
         else m.addedNodes.forEach(function(n){if(n.nodeType===1)trNode(n);else if(n.nodeType===3){var v=trText(n.nodeValue);if(v!==n.nodeValue){trBusy=true;n.nodeValue=v;trBusy=false}}});
@@ -590,7 +595,7 @@ var CATS=['Özel ders','Grup','Eğitim','Ekstra'];
 var CATCLS={'Özel ders':'c1','Grup':'c2','Eğitim':'c3','Ekstra':'c4'};
 var STAT={planned:'Planlı',done:'Yapıldı',missed:'İptal'};
 var NF=new Intl.NumberFormat('tr-TR',{maximumFractionDigits:0});
-var fmt={format:function(n){var x=NF.format(Math.round(n||0));return prefs.lang==='de'||prefs.lang==='es'?x+'\u00a0₺':'₺'+x}};
+var fmt={format:function(n){var x=NF.format(Math.round(n||0)),c=CS();return prefs.lang==='de'||prefs.lang==='es'?x+'\u00a0'+c:c+x}};
 var money=function(n){return fmt.format(n||0)};
 var pad=function(n){return String(n).padStart(2,'0')};
 var ds=function(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
@@ -875,7 +880,10 @@ function themePicker(){
   return '<div class="look"><div class="t2">Görünüm</div>'+
     '<div class="row"><div class="themes" role="group" aria-label="Renk">'+pal.map(function(x){return '<button data-act="pal" data-v="'+x[0]+'" aria-pressed="'+(prefs.pal===x[0])+'" aria-label="'+x[1]+'" style="background:'+x[2]+'"></button>'}).join('')+'</div></div>'+
     '<div class="modes" role="group" aria-label="Görünüm">'+md.map(function(x){return '<button data-act="mode" data-v="'+x[0]+'" aria-pressed="'+(prefs.mode===x[0])+'">'+x[1]+'</button>'}).join('')+'</div>'+
-    langSelect()+'</div>';
+    langSelect()+curSelect()+'</div>';
+}
+function curSelect(){
+  return '<select id="curSel" aria-label="Para birimi">'+Object.keys(CURS).map(function(k){return '<option value="'+k+'"'+(prefs.cur===k?' selected':'')+'>'+k+'</option>'}).join('')+'</select>';
 }
 function langSelect(){
   return '<select id="langSel" aria-label="Dil">'+LANGS.map(function(x){return '<option value="'+x[0]+'"'+(prefs.lang===x[0]?' selected':'')+'>'+x[1]+'</option>'}).join('')+'</select>';
@@ -892,7 +900,7 @@ function renderSide(){
   var un=unpaidOf(state.lessons).length;
   var s=document.getElementById('side');
   s.className=ui.menu?'open':'';
-  s.innerHTML='<div class="brand">Ders Defteri<small>Özel ders ve grup takibi</small></div><nav class="menu">'+
+  s.innerHTML='<div class="brand">Hoca Defteri<small>Özel ders ve grup takibi</small></div><nav class="menu">'+
     TABS.map(function(t){return '<button data-act="tab" data-v="'+t[0]+'"'+(ui.tab===t[0]?' aria-current="page"':'')+'>'+ICONS[t[2]]+t[1]+(t[0]==='money'&&un?'<span class="badge num">'+un+'</span>':'')+'</button>'}).join('')+
     '</nav><div class="side-foot"><span id="syncSlot">'+syncText()+'</span>'+(installEv?'<button class="chip edit" data-act="installApp">Uygulama olarak yükle</button>':'')+(inClaude?'':(backend==='supa'?(sess&&sess.user&&sess.user.email?'<span class="t2" style="overflow-wrap:anywhere">'+esc(sess.user.email)+'</span>':'')+'<button class="chip edit" data-act="logout">Çıkış yap</button>':'<button class="chip edit" data-act="setup">Giriş yap</button>'))+themePicker()+'</div>';
   document.getElementById('dscrim').className='drawer-scrim'+(ui.menu?' on':'');
@@ -1252,7 +1260,7 @@ function sheetSetup(){
     '<div class="field"><label for="s_mail">E-posta</label><input type="email" id="s_mail" autocomplete="username" placeholder="ornek@gmail.com"></div>'+
     '<div class="field"><label for="s_pass">Şifre</label><input type="password" id="s_pass" autocomplete="current-password" placeholder="en az 8 karakter"></div>'+
     '<div class="actions"><button class="btn ghost" data-act="signup">Hesap oluştur</button><button class="btn primary" data-act="login">Giriş yap</button></div>'+
-    '<div class="actions"><button class="btn ghost sm" data-act="skipSetup">Şimdilik örnek veri</button></div>'+'<div class="field">'+langSelect()+'</div>';
+    '<div class="actions"><button class="btn ghost sm" data-act="skipSetup">Şimdilik örnek veri</button></div>'+'<div class="field">'+langSelect()+'</div><div class="field">'+curSelect()+'</div>';
 }
 function sheetCsv(sh){
   var scope=sh&&sh.scope||'month';
@@ -1440,6 +1448,7 @@ document.addEventListener('change',function(e){
   if(t.id==='f_sid'&&ui.sheet&&ui.sheet.type==='lesson'&&!ui.sheet.id){var s=stById(t.value);if(s)val('f_fee').value=s.fee}
   if(t.id==='k_sid'){ui.kSid=t.value;renderMain()}
   if(t.id==='g_open')regPreview();
+  if(t.id==='curSel'){prefs.cur=t.value;savePrefs();location.reload()}
   if(t.id==='langSel'){prefs.lang=t.value;savePrefs();location.reload()}
 });
 document.addEventListener('input',function(e){

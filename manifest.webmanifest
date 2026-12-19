@@ -1,6 +1,6 @@
 {
-  "name": "Ders Defteri",
-  "short_name": "Ders Defteri",
+  "name": "Hoca Defteri",
+  "short_name": "Hoca Defteri",
   "description": "Özel ders ve grup takibi",
   "start_url": "./",
   "scope": "./",

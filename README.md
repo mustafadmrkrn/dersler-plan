@@ -1,4 +1,4 @@
-# Ders Defteri
+# Hoca Defteri
 
 Telefondan kullanılan ders takip uygulaması: öğrenci kaydı, takvim, ders konusu ve yorumu, erteleme/iptal, alacaklar, ödeme geçmişi ve aylık grafikler.
 
