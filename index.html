@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Hoca Defteri</title>
+<title>Hocaly</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-180.png">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Hoca Defteri">
+<meta name="apple-mobile-web-app-title" content="Hocaly">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -250,7 +250,7 @@ var LDATA={
   es:{loc:'es-ES',months:['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'],days:['domingo','lunes','martes','miércoles','jueves','viernes','sábado'],wd:['lun','mar','mié','jue','vie','sáb','dom'],dayFirst:true}
 };
 var TR_ROWS=[
-['Hoca Defteri','Hoca Defteri','Hoca Defteri','Hoca Defteri'],
+['Hocaly','Hocaly','Hocaly','Hocaly'],
 ['Özel ders ve grup takibi','Private lesson and group tracking','Einzel- und Gruppenunterricht im Blick','Seguimiento de clases particulares y grupos'],
 ['Menüyü aç','Open menu','Menü öffnen','Abrir menú'],
 ['Menü','Menu','Menü','Menú'],
@@ -900,7 +900,7 @@ function renderSide(){
   var un=unpaidOf(state.lessons).length;
   var s=document.getElementById('side');
   s.className=ui.menu?'open':'';
-  s.innerHTML='<div class="brand">Hoca Defteri<small>Özel ders ve grup takibi</small></div><nav class="menu">'+
+  s.innerHTML='<div class="brand">Hocaly<small>Özel ders ve grup takibi</small></div><nav class="menu">'+
     TABS.map(function(t){return '<button data-act="tab" data-v="'+t[0]+'"'+(ui.tab===t[0]?' aria-current="page"':'')+'>'+ICONS[t[2]]+t[1]+(t[0]==='money'&&un?'<span class="badge num">'+un+'</span>':'')+'</button>'}).join('')+
     '</nav><div class="side-foot"><span id="syncSlot">'+syncText()+'</span>'+(installEv?'<button class="chip edit" data-act="installApp">Uygulama olarak yükle</button>':'')+(inClaude?'':(backend==='supa'?(sess&&sess.user&&sess.user.email?'<span class="t2" style="overflow-wrap:anywhere">'+esc(sess.user.email)+'</span>':'')+'<button class="chip edit" data-act="logout">Çıkış yap</button>':'<button class="chip edit" data-act="setup">Giriş yap</button>'))+themePicker()+'</div>';
   document.getElementById('dscrim').className='drawer-scrim'+(ui.menu?' on':'');

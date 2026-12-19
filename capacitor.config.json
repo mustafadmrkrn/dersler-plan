@@ -1,0 +1,13 @@
+{
+  "appId": "com.mustafadmrkrn.hocaly",
+  "appName": "Hocaly",
+  "webDir": "www",
+  "backgroundColor": "#070B16",
+  "ios": {
+    "contentInset": "always",
+    "scheme": "Hocaly"
+  },
+  "plugins": {
+    "SplashScreen": {"launchShowDuration": 800, "backgroundColor": "#070B16", "showSpinner": false}
+  }
+}
