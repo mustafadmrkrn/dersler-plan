@@ -286,6 +286,8 @@ var TR_ROWS=[
 ['Toplam alacak','Total receivable','Forderungen gesamt','Total por cobrar'],
 ['yapılmış ders ödeme bekliyor','completed lessons awaiting payment','erledigte Stunden warten auf Zahlung','clases dadas pendientes de pago'],
 ['Para birimi','Currency','Währung','Moneda'],
+['Eski kayıtların var mı?','Do you have old records?','Hast du alte Daten?','¿Tienes registros anteriores?'],
+['Daha önce aldığın yedek dosyasını (.json) buradan yükleyebilirsin.','You can restore a backup file (.json) you saved earlier here.','Hier kannst du eine zuvor gespeicherte Backup-Datei (.json) laden.','Aquí puedes restaurar un archivo de copia (.json) guardado antes.'],
 ['Yedek al','Download backup','Backup herunterladen','Descargar copia'],
 ['Yedekten yükle','Restore from backup','Aus Backup laden','Restaurar copia'],
 ['Yedek indirildi','Backup downloaded','Backup heruntergeladen','Copia descargada'],
@@ -1015,7 +1017,7 @@ function viewReg(){
     '<label class="sw" for="g_open"><input type="checkbox" id="g_open">Sınırsız devam et</label>'+
     '<div class="preview" id="regPreview"></div>'+
     '<button class="btn primary block" data-act="saveReg">Kaydet ve takvime ekle</button></div>'+
-    '<section class="stack"><h2>Kayıtlı öğrenci ve gruplar · '+act.length+'</h2>'+(act.length?act.map(studentCard).join(''):'<p class="empty">Henüz kayıt yok. Yukarıdaki formla ilkini ekle.</p>')+'</section>';
+    '<section class="stack"><h2>Kayıtlı öğrenci ve gruplar · '+act.length+'</h2>'+(act.length?act.map(studentCard).join(''):'<p class="empty">Henüz kayıt yok. Yukarıdaki formla ilkini ekle.</p>'+(inClaude?'':'<div class="card"><div class="t1">Eski kayıtların var mı?</div><div class="t2">Daha önce aldığın yedek dosyasını (.json) buradan yükleyebilirsin.</div><div class="actions"><button class="btn primary sm" data-act="restoreOpen">Yedekten yükle</button></div></div>'))+'</section>';
   if(off.length)html+='<section class="stack"><h2>Pasif · '+off.length+'</h2>'+off.map(studentCard).join('')+'</section>';
   return html;
 }
